@@ -8,6 +8,8 @@ author: C. R. Kelly
 email: CK598@cam.ac.uk
 
 """
+import warnings
+
 import networkx as nx
 
 
@@ -194,46 +196,57 @@ def getNodes(junctions):
 def getEdges(nodes, components):
     """ Find all pairs of nodes that form graph edges for every node.
 
+    Every detected component becomes one edge between the nodes of its two connecting wires. The edge key/label is the
+    component's id, so edges always map back to the right component even when some components cannot be connected.
+
+    Components are detected as a gap between two wires, so only two terminals are ever found. A component whose
+    identified symbol has more terminals (e.g. a transistor) is still added as a two-terminal edge, with a warning.
+
     :param nodes: list: List of nodes returned by getNodes(junctions).
     :param components: list: List of components returned by objectDetection(HorizWires, VertWires, image, maximumDistance=config.maximumDistance, minimumDistance=config.minimumDistance)
     :return labelledEdges: list: List of labelled edges
     """
 
     labelledEdges = []
+    edgeComponents = []
     edges = []
     for component in components:
-        if component.terminalNo == 2:
-            node1Found = False
-            node2Found = False
-            if not component.isVert:
-                for node in nodes:
-                    for wire in node.associatedHWires:
-                        if component.associatedHWires[0] == wire:
-                            node1 = node.id
-                            node1Found = True
-                        elif component.associatedHWires[1] == wire:
-                            node2 = node.id
-                            node2Found = True
-                    if node1Found and node2Found:
-                        pair = (node1, node2)
-                        edges.append(pair)
-                        break
-            elif component.isVert:
-                for node in nodes:
-                    for wire in node.associatedVWires:
-                        if component.associatedVWires[0] == wire:
-                            node1 = node.id
-                            node1Found = True
-                        elif component.associatedVWires[1] == wire:
-                            node2 = node.id
-                            node2Found = True
-                    if node1Found and node2Found:
-                        pair = (node1, node2)
-                        edges.append(pair)
-                        break
+        if component.isVert:
+            componentWires = component.associatedVWires
+        else:
+            componentWires = component.associatedHWires
+
+        if len(componentWires) < 2:
+            warnings.warn('Component ' + str(component.id) + ' does not have two connecting wires, it has been left out of the network graph.')
+            continue
+
+        if component.terminalNo > 2:
+            warnings.warn('Component ' + str(component.id) + ' (' + str(component.componentType) + ') has '
+                          + str(component.terminalNo) + ' terminals but only 2 were detected, it is treated as a two-terminal component.')
+
+        node1 = None
+        node2 = None
+        for node in nodes:
+            if component.isVert:
+                nodeWires = node.associatedVWires
+            else:
+                nodeWires = node.associatedHWires
+            for wire in nodeWires:
+                if componentWires[0] == wire:
+                    node1 = node.id
+                elif componentWires[1] == wire:
+                    node2 = node.id
+            if node1 is not None and node2 is not None:
+                break
+
+        if node1 is None or node2 is None:
+            warnings.warn('Could not find both nodes for component ' + str(component.id) + ', it has been left out of the network graph.')
+            continue
+
+        edges.append((node1, node2))
+        edgeComponents.append(component)
 
     # if two edges connect the same two nodes, make sure they alternate
-    edges = list(edges)
     for edgepos in range(len(edges)):
         if edges.count(edges[edgepos]) > 1:
             for edgepos2 in range(edgepos+1, len(edges)):
@@ -241,21 +254,17 @@ def getEdges(nodes, components):
                     value0, value1 = edges[edgepos2][0], edges[edgepos2][1]
                     edges[edgepos2] = (value1, value0)
 
-    # set edge labels, assign edge and nodes to component class
-    edge_label = 0
-    for edge in edges:
-        node1 = edge[0]
-        node2 = edge[1]
-        edge = (node1, node2, edge_label, {'edge_label': str(edge_label)})
-        labelledEdges.append(edge)
+    # set edge labels from component ids, assign edge and nodes to component class
+    for component in components:
+        component.edge = []
+        component.nodes = []
+    for edge, component in zip(edges, edgeComponents):
+        node1, node2 = edge
+        edge_label = component.id
+        labelledEdges.append((node1, node2, edge_label, {'edge_label': str(edge_label)}))
+        component.edge = edge_label
+        component.nodes = node1, node2
 
-        for component in components:
-            if edge_label == component.id:
-                nodes = node1, node2
-                component.edge = edge_label
-                component.nodes = nodes
-
-        edge_label += 1
     return labelledEdges
 
 

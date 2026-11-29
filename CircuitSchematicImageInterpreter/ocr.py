@@ -15,7 +15,7 @@ import matplotlib.pyplot as plt
 from skimage.io import imread
 from scipy.ndimage import rotate
 
-from os import path
+from os import path, makedirs
 
 from PIL import Image, ImageDraw, ImageOps
 
@@ -27,14 +27,14 @@ config = Config()
 
 
 LANG_MODEL_SYMBOLS = config.langModelSymbols
-CONFIG_SYMBOLS = config.configLineSymbols
+CONFIG_SYMBOLS = config.configLineSymbols + ' --tessdata-dir "' + config.tessdataDirSymbols + '"'
 
 LANG_MODEL_LABELS = config.langModelLabels
 CONFIG_LABELS = config.labelsPSM + config.configLineLabels
 
 
-# Initialising Tesseract
-pyt.pytesseract.tesseract_cmd = 'C:\\Program Files\\Tesseract-OCR\\tesseract.exe'
+# Initialising Tesseract (see config.findTesseract for how the executable is located)
+pyt.pytesseract.tesseract_cmd = config.tesseractCmd
 
 
 def OCR(OCR_Result):
@@ -82,6 +82,8 @@ def OCRComponents(components, Display=config.display):
         widthCounter += componentImage.shape[1] + 10
 
     # Saving full image
+    if not path.exists(config.exportPath):
+        makedirs(config.exportPath)
     FULL_IMAGE_PATH = path.join(config.exportPath, 'ALL_COMPONENTS' + config.extension)
     FULL_IMAGE.save(FULL_IMAGE_PATH)
     FULL_IMAGE = np.array(FULL_IMAGE)
@@ -121,8 +123,8 @@ def OCRComponents(components, Display=config.display):
             ax.plot((right, right), (top, bottom), c='r')
             ax.text(left + int((right - left) / 2), (top - 2), char)
 
+        plt.savefig(path.join(config.exportPath, 'OCR_Boxes.png'))  # save before show(), which can clear the figure
         plt.show()
-        plt.savefig(path.join(config.exportPath, 'OCR_Boxes.png'))
 
 
     # Identifying each component, its unichar and No. of terminals
@@ -131,12 +133,13 @@ def OCRComponents(components, Display=config.display):
         if i < len(components):
             components[i].componentType = foundComponent[0]
             components[i].unichar = foundComponent[1]
-            #components[i].terminalNo = foundComponent[2]
-            components[i].terminalNo = 2
+            components[i].terminalNo = foundComponent[2]
 
 
 def discoverLabels(image):
-    """
+    """ Finds text labels in the circuit image with Tesseract.
+
+    Experimental: not part of the main pipeline and not covered by tests.
     :param binaryImage: ndarray: binary image of circuit diagram
     :return: labels: list: list of two other lists, one with the strings of detected chars, the other with bounding boxes
     """

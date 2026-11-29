@@ -13,6 +13,7 @@ TESTING_DIRS = 'NORMAL', 'FILLED', 'SKEL'
 ##########################
 
 import os
+import shutil
 from os import listdir
 from os.path import isfile, join, splitext
 
@@ -102,7 +103,8 @@ def main():
     Directories = []
 
     # Initialising Tesseract
-    pyt.pytesseract.tesseract_cmd = 'C:\\Program Files\\Tesseract-OCR\\tesseract.exe'
+    # TESSERACT_CMD env var, then tesseract on the PATH, then the default Windows install
+    pyt.pytesseract.tesseract_cmd = os.environ.get('TESSERACT_CMD') or shutil.which('tesseract') or 'C:\\Program Files\\Tesseract-OCR\\tesseract.exe'
 
     if TEST_DIR:
         for Directory in TESTING_DIRS:
