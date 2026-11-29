@@ -70,7 +70,6 @@ class Image:
     # Plots found components
     def plotComponents(self, Components, image):
         for i in range(len(Components)):
-            print(Components[i].componentType)
             y, x = Components[i].centroid
             plt.scatter(x, y, c='r', s=10)
             top, bottom, left, right = Components[i].getRegion(image)
@@ -171,7 +170,6 @@ class Image:
 
         # Plot component bounding boxes
         for i in range(len(Components)):
-            print(Components[i].componentType)
             y, x = Components[i].centroid
             ax[1].scatter(x, y, c='r', s=10)
             top, bottom, left, right = Components[i].getRegion(image)
@@ -370,9 +368,6 @@ class Graph:
 
         # get fundamental cut-set matrix
         Idf = np.identity(len(nodeList) - 1)
-        print(Idf.shape)
-        print(self.Bt.I.shape)
-        print(self.Bc.shape)
         Df = np.hstack((Idf, self.Bt.I @ self.Bc))
         self.Df = Matrix(Df)
 
@@ -458,13 +453,16 @@ class Graph:
         componentEQMatrix = []
         resultColumnVector = Matrix(np.zeros((2 * len(edgeList), 1)))
 
+        # edge keys are component ids (see networkX.getEdges), look components up by id rather than list position
+        componentsById = {component.id: component for component in components}
+
         matrixCounter = 0
         for edge in edgeList:
 
             component_id = edge[2]
             blank_matrix_1d = Matrix(np.zeros((1, len(edgeList))))
 
-            if components[component_id].componentType == 'Resistor (EU)' or components[
+            if componentsById[component_id].componentType == 'Resistor (EU)' or componentsById[
                 component_id].componentType == 'Resistor (US)':
                 blank_matrix_1d[matrixCounter] = '-R' + str(edge[2])
 
@@ -474,7 +472,7 @@ class Graph:
                     componentEQMatrix = Matrix.vstack(componentEQMatrix, blank_matrix_1d)
                 matrixCounter += 1
 
-            elif components[component_id].componentType == 'Source' or components[component_id].componentType == 'Cell':
+            elif componentsById[component_id].componentType == 'Source' or componentsById[component_id].componentType == 'Cell':
                 resultColumnVector[matrixCounter] = '-V'
                 if matrixCounter == 0:
                     componentEQMatrix = blank_matrix_1d
@@ -482,7 +480,7 @@ class Graph:
                     componentEQMatrix = Matrix.vstack(componentEQMatrix, blank_matrix_1d)
                 matrixCounter += 1
 
-            elif components[component_id].componentType == 'Inductor':
+            elif componentsById[component_id].componentType == 'Inductor':
 
                 blank_matrix_1d[matrixCounter] = '1/L' + str(edge[2])
                 if matrixCounter == 0:
@@ -491,7 +489,7 @@ class Graph:
                     componentEQMatrix = Matrix.vstack(componentEQMatrix, blank_matrix_1d)
                 matrixCounter += 1
 
-            elif components[component_id].componentType == 'Capacitor':
+            elif componentsById[component_id].componentType == 'Capacitor':
 
                 blank_matrix_1d[matrixCounter] = '1/C' + str(edge[2])
                 if matrixCounter == 0:
@@ -521,7 +519,7 @@ class Graph:
         H_Inverted = (Hi.to_field() / den).to_Matrix()
 
         componentEquations = Matrix.hstack(
-            (nsimplify(Matrix(np.identity(2 * len(components))) * (H_Inverted * y)).evalf(3)),
+            (nsimplify(Matrix(np.identity(2 * len(self.graph.edges))) * (H_Inverted * y)).evalf(3)),
             Matrix(x)).evalf(3)
         if matrices:
             return H, x, y, componentEquations

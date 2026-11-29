@@ -11,7 +11,7 @@ email: CK598@cam.ac.uk
 
 import os
 
-from PIL import Image
+from PIL import Image as PILImage
 
 from skimage import io, img_as_ubyte
 from skimage.color import rgb2gray, rgba2rgb
@@ -20,6 +20,13 @@ from .classes import Image
 from .config import Config
 
 config = Config()
+
+
+def _saveImage(filePath, image):
+    """ Saves an array as an image with the configured DPI (skimage.io.imsave's plugin argument is removed in skimage 0.27). """
+    if image.dtype != 'uint8':
+        image = img_as_ubyte(image)
+    PILImage.fromarray(image).save(filePath, dpi=config.exportDPI)
 
 
 def importImage(path):
@@ -68,13 +75,15 @@ def exportComponent(originalImage, components, EXTENSION=config.extension):
         top, bottom, left, right = component.getRegion(originalImage)
         image = img_as_ubyte(originalImage.image[top:bottom, left:right])
         # filePath = os.path.splitext(originalImage.path)[0] + "/Components/" + str(component.id) + EXTENSION
-        filePath = dirPath + '\\' + str(component.id) + EXTENSION
+        filePath = os.path.join(dirPath, str(component.id) + EXTENSION)
         component.path = filePath
-        io.imsave(filePath, image, plugin='pil', dpi=config.exportDPI)
+        _saveImage(filePath, image)
 
 
 def exportFoundBox(originalImage, foundBoxes, EXTENSION=config.extension):
-    """
+    """ Exports cropped images of found boxes.
+
+    Experimental: not part of the main pipeline and not covered by tests.
     :param EXTENSION: String: File output extension
     :param originalImage: NDARRAY: original input image
     :param foundBoxes: list of identified boxes
@@ -87,16 +96,11 @@ def exportFoundBox(originalImage, foundBoxes, EXTENSION=config.extension):
         left -= 7
         right += 7
         image = img_as_ubyte(originalImage.image[top:bottom, left:right])
-        filePath = config.exportPath + '\\' + originalImage.name + '\\Ics\\'
-        print("True")
-        if os.path.exists(filePath):
-            filePath = config.exportPath + '\\' + originalImage.name + '\\Ics\\' + str(boxes.id) + EXTENSION
-            io.imsave(filePath, image, plugin='pil', dpi=config.exportDPI)
-        else:
-
-            os.makedirs(filePath)
-            filePath = config.exportPath + '\\' + originalImage.name + '\\Ics\\' + str(boxes.id) + EXTENSION
-            io.imsave(filePath, image, plugin='pil', dpi=config.exportDPI)
+        dirPath = os.path.join(config.exportPath, originalImage.name, 'Ics')
+        if not os.path.exists(dirPath):
+            os.makedirs(dirPath)
+        filePath = os.path.join(dirPath, str(boxes.id) + EXTENSION)
+        _saveImage(filePath, image)
 
 
 def importTemplate(path):
@@ -143,7 +147,7 @@ def exportTemplate(template, imageName):
         templateNumber = templateNumber + 1
         filePath = os.path.join(dirPath, 'template_' + str(templateNumber) + config.extension)
 
-    io.imsave(filePath, template, plugin='pil', dpi=config.exportDPI)
+    _saveImage(filePath, template)
 
 
 def getNewImageCopy(image):

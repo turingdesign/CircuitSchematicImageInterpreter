@@ -415,6 +415,8 @@ def junctionDetection(HorizWires, VertWires):
 def templateMatch(template, image):
     """ Uses a template image to find reoccuring instances of said template in the image it was taken .
 
+    Experimental: not part of the main pipeline and not covered by tests.
+
     :param template: ndarray: cropped segment of original image to be used for template matching.
     :param image:  ndarray: original input image where template was taken from.
     :return image: ndarray: input image with areas with detected matches removed .
@@ -427,6 +429,10 @@ def templateMatch(template, image):
 
 
 def groundSymbolCheck(wire, direction, image):
+    """ Checks the area past the free end of a wire for a ground symbol.
+
+    Experimental: not part of the main pipeline and not covered by tests.
+    """
     top, bottom, left, right = 0, 0, 0, 0
 
     # get length and threshold from config
@@ -468,7 +474,6 @@ def groundSymbolCheck(wire, direction, image):
     value = 1 - (float(np.sum(area)) / ((2 * width * 2 * height)))
 
     if value >= threshold:
-        print(value)
         bbox = top, bottom, left, right
         return True, bbox
     else:
@@ -476,6 +481,10 @@ def groundSymbolCheck(wire, direction, image):
 
 
 def groundSymbolDetection(HorizWires, VertWires, image):
+    """ Finds ground symbols at the free ends of wires, then finds repeats of each with template matching.
+
+    Experimental: not part of the main pipeline and not covered by tests.
+    """
     # Delete template image files instead of storing them
     deleteTemplateFiles = True
 
@@ -598,6 +607,9 @@ def groundSymbolDetection(HorizWires, VertWires, image):
 
 def cleanLabels(labels, image):
     '''
+    Blanks out found text labels in a copy of the image.
+
+    Experimental: not part of the main pipeline and not covered by tests.
     :param image:
     :param labels:
     :return:

@@ -8,6 +8,31 @@ author: C. R. Kelly
 email: CK598@cam.ac.uk
 
 """
+import os
+import shutil
+
+PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__))
+
+# Default location of a Windows install from the official installer, used only when nothing else is found
+_WINDOWS_TESSERACT = os.path.join('C:' + os.sep, 'Program Files', 'Tesseract-OCR', 'tesseract.exe')
+
+
+def findTesseract():
+    """ Locates the Tesseract executable.
+
+    Order: the TESSERACT_CMD environment variable, then 'tesseract' on the PATH, then the default Windows install location.
+
+    :return str: Path to the tesseract executable, or 'tesseract' if it could not be found (pytesseract then raises a clear error when OCR runs).
+    """
+    envPath = os.environ.get('TESSERACT_CMD')
+    if envPath:
+        return envPath
+    onPath = shutil.which('tesseract')
+    if onPath:
+        return onPath
+    if os.path.isfile(_WINDOWS_TESSERACT):
+        return _WINDOWS_TESSERACT
+    return 'tesseract'
 
 
 # Configuration Options for module / function
@@ -33,13 +58,17 @@ class Config:
 
         # io / config
         self.extension = '.tif'
-        self.exportPath = 'C:\\PycharmProjects\\MPhil_Project_Final_V0.0.1\\test_results\\'
+        # Folder exported component images and OCR output are written to. Override with the CSII_EXPORT_PATH environment variable.
+        self.exportPath = os.environ.get('CSII_EXPORT_PATH', os.path.join(os.getcwd(), 'csii_output'))
         self.exportDPI = (300, 300)
 
         # OCR / config
+        self.tesseractCmd = findTesseract()  # path to the tesseract executable, see findTesseract()
+        # Folder holding the bundled symbol model (model_project_final.traineddata). Override with the TESSDATA_DIR environment variable.
+        self.tessdataDirSymbols = os.environ.get('TESSDATA_DIR', os.path.join(PACKAGE_DIR, 'tessdata'))
         self.langModelSymbols = 'model_project_final'
         self.langModelLabels = 'eng+grc'
-        self.configLineSymbols = '--psm 13 --dpi 300 -c tessedit_char_whitelist=0123456789@[]+-*{}<>/Aa()\\\ -c load_system_dawg=false -c load_freq_dawg=false'
+        self.configLineSymbols = '--psm 13 --dpi 300 -c tessedit_char_whitelist=0123456789@[]+-*{}<>/Aa()\\\\ -c load_system_dawg=false -c load_freq_dawg=false'
         self.configLineLabels = ' -c load_system_dawg=false -c load_freq_dawg=false'
         self.labelsPSM = '--psm 12'
         self.display = True

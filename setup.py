@@ -15,7 +15,9 @@ setup(
     author_email='CK598@cam.ac.uk',
     license='MIT',
     url='https://github.com/C-R-Kelly/CircuitSchematicImageInterpreter',
-    packages=find_packages(),
+    packages=find_packages(exclude=['tests']),
+    package_data={'CircuitSchematicImageInterpreter': ['tessdata/*.traineddata']},
+    include_package_data=True,
     description='Software for the digital interpretation of electrical-circuit schematic images.',
     long_description=long_description,
     long_description_content_type='text/markdown',
@@ -30,4 +32,5 @@ setup(
         'scipy>=1.7.3',
         'sympy>=1.13.dev0',
     ],
+    extras_require={'test': ['pytest']},
 )

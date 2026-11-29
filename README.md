@@ -23,6 +23,25 @@ Circuit Schematic Image Interpreter can be installed using pip.
 	
 `pip install git+https://github.com/C-R-Kelly/CircuitSchematicImageInterpreter`
 
+OCR component identification also needs the [Tesseract](https://github.com/tesseract-ocr/tesseract) executable (e.g. `apt install tesseract-ocr`, `brew install tesseract`, or the Windows installer). The trained symbol model (`model_project_final.traineddata`) is bundled with the package and passed to Tesseract automatically.
+
+**Environment variables** (all optional):
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `TESSERACT_CMD` | `tesseract` on the `PATH`, then `C:\Program Files\Tesseract-OCR\tesseract.exe` | Path to the Tesseract executable |
+| `TESSDATA_DIR` | the package's bundled `tessdata` folder | Folder holding `model_project_final.traineddata` |
+| `CSII_EXPORT_PATH` | `./csii_output` in the working directory | Where exported component images and OCR output are written |
+
+### Running the tests
+
+```
+pip install -e .[test]
+pytest
+```
+
+The tests run the pipeline on the images in `Test Images/`. The test that runs real OCR is skipped when Tesseract is not installed.
+
 	
 	
      
@@ -129,7 +148,7 @@ Circuit Schematic Image Interpreter can be installed using pip.
 
 `Components[n].unichar`	If OCR has been performed on all the components in the image, this returns the unichar of the component it was identified as.
 
-`Components[n].terminalNo` If OCR has been performed on all the components in the image, this returns the number of terminals of the component it was identified as. If no OCR has been performed, this value defaults to `2`.
+`Components[n].terminalNo` If OCR has been performed on all the components in the image, this returns the number of terminals of the component it was identified as. If no OCR has been performed, this value defaults to `2`. Components are detected as a gap between two wires, so only two terminals are ever connected in the network graph; components with more terminals (e.g. transistors) are added as two-terminal edges with a warning.
 
 `Components[n].getRegion(image)` will return the bounding box of the component as `top, bottom, left, right`.
 
@@ -231,7 +250,7 @@ Then, the indivual component images can be put together to form a single compone
 	
 **Warning: If the `H` matrix is very large, finding the inverse of `H` to solve the matrix equation can take an extremely long time to calculate**
 
-`G.getComponentEquations(matrices=False)` will return the solved matrix equation of `H^-1.y = x` where `H` is the component matrix, `y` is the result column vector and `x` is the voltage/current column vector. The return format is a matrix of the equation for each voltage and current value in the combined column vector. If `matrices=True`, matrices `H`, `x` and `y` are also returned.
+`G.getComponentEquations(components, matrices=False)` will return the solved matrix equation of `H^-1.y = x` where `H` is the component matrix, `y` is the result column vector and `x` is the voltage/current column vector. The return format is a matrix of the equation for each voltage and current value in the combined column vector. If `matrices=True`, matrices `H`, `x` and `y` are also returned.
 
 
 **Notes: `G.Df` and `G.Cf` are not obtained automatically when a graph class instance is created as, if the fundamental matrices do not exist for your circuit / what is detected of your circuit then an error will be thrown. Thus these are obtained manually through `G.getFundamentalMatrices()`.**
@@ -245,7 +264,9 @@ Then, the indivual component images can be put together to form a single compone
 	
 **To create a SPICE netlist, use:**
 	
-`createNetList(image, components)` Saves a SPICE netlist that can be imported into software such as LTSpice. Saves as `<image_name>_netlist.txt` by default. File extension can be configured in [config.py](/CircuitSchematicImageInterpreter//config.py). Netlist uses nodes from network graph, so that must be generated first.
+`createNetList(image, components, outputPath=None)` Saves a SPICE netlist that can be imported into software such as LTSpice and returns its path. Saves as `<image_name>_netlist.txt` next to the image by default. File extension can be configured in [config.py](/CircuitSchematicImageInterpreter//config.py). Netlist uses nodes from network graph, so that must be generated first.
+
+A single ground node (`0`) is chosen by `findGroundNode(components)`: the second node of the first cell (cell polarity is not detected from the image, so this is a convention). If there is no cell, the node with the most connections is used and a warning is raised. Components with no SPICE element (e.g. diodes) or that are not connected are written as `* skipped ...` comment lines.
 
 
 

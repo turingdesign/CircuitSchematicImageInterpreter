@@ -9,82 +9,99 @@ email: CK598@cam.ac.uk
 
 """
 import os
+import warnings
+from collections import Counter
+
 from .config import SPICE_Config
+
+# componentType -> (SPICE element prefix, SPICE_Config attribute holding its default value)
+SPICE_ELEMENTS = {
+    'Cell': ('V', 'Cell'),
+    'Source': ('V', 'Cell'),
+    'Resistor (US)': ('R', 'Resistor'),
+    'Resistor (EU)': ('R', 'Resistor'),
+    'Capacitor': ('C', 'Capacitor'),
+    'Inductor': ('L', 'Inductor'),
+}
+
+SOURCE_TYPES = ('Cell', 'Source')
+
+
+def _connected(component):
+    return len(component.nodes) == 2
 
 
 def findGroundNode(components):
-    # Finds ground nodes by identifying the second node of any present cell.
-    # Replaces all occurrences of this node letter with '0' (SPICE syntax for ground)
+    """ Chooses the single node that becomes SPICE ground ('0').
 
+    The second node of the first source (cell) is used. The polarity of a cell is not detected from the image, so this
+    is a convention rather than a measured negative terminal. If the circuit has no source, the node with the most
+    connections is used instead and a warning is raised.
+
+    The network graph must be generated first, as it assigns component.nodes.
+
+    :param components: list: List of found components.
+    :return: str: Node label of the ground node, or None if no component is connected to a node.
+    """
     for component in components:
-        if component.componentType == 'Cell':
-            groundNode = component.nodes[1]
-            for c in components:
-                for counter, node in enumerate(c.nodes):
-                    if node == groundNode:
-                        if counter == 0:
-                            c.nodes = (0, c.nodes[1])
-                        else:
-                            c.nodes = (c.nodes[0], 0)
+        if component.componentType in SOURCE_TYPES and _connected(component):
+            return component.nodes[1]
 
-    return components
+    nodeCounts = Counter(node for component in components if _connected(component) for node in component.nodes)
+    if not nodeCounts:
+        return None
+    # most connections first, ties broken by node label so the choice is repeatable
+    groundNode = sorted(nodeCounts, key=lambda node: (-nodeCounts[node], str(node)))[0]
+    warnings.warn('No source found in the circuit, node ' + str(groundNode) + ' (most connections) is used as ground.')
+    return groundNode
 
 
-def createNetList(image, components):
-    # Import config
+def createNetList(image, components, outputPath=None):
+    """ Writes a SPICE netlist for the circuit.
+
+    Components with no SPICE equivalent, or that are not connected in the network graph, are written as comment
+    lines so nothing is dropped silently.
+
+    :param image: class: Image class of the circuit diagram.
+    :param components: list: List of found components, after the network graph has been generated.
+    :param outputPath: str: Where to write the netlist. Defaults to <image path>_netlist<config.NetlistExtension>.
+    :return: str: Path of the written netlist.
+    """
     config = SPICE_Config()
+    assignValues = config.AssignDefaultComponentValues
 
-    Values = config.AssignDefaultComponentValues
-    components = findGroundNode(components)
+    groundNode = findGroundNode(components)
 
-    # Component Counters
-    resistors = 1
-    capacitors = 1
-    inductors = 1
-    cells = 1
+    def spiceNode(node):
+        return '0' if node == groundNode else str(node)
 
-    #### file io
-    output_path = os.path.splitext(image.path)[0] + '_netlist' + config.NetlistExtension  # output path
-    netlist = open(output_path, 'w')  # open netlist file
+    if outputPath is None:
+        outputPath = os.path.splitext(image.path)[0] + '_netlist' + config.NetlistExtension
 
-    netlist.write('* ' + output_path)  # netlist title
-
+    counters = Counter()
+    lines = ['* ' + outputPath]
     for component in components:
+        element = SPICE_ELEMENTS.get(component.componentType)
+        if element is None:
+            lines.append('* skipped component ' + str(component.id) + ': ' + str(component.componentType or 'unidentified')
+                         + ' has no SPICE element')
+            continue
+        if not _connected(component):
+            lines.append('* skipped component ' + str(component.id) + ': ' + component.componentType
+                         + ' is not connected in the network graph')
+            continue
 
-        if not Values:
+        prefix, valueName = element
+        counters[prefix] += 1
+        line = prefix + str(counters[prefix]) + ' ' + spiceNode(component.nodes[0]) + ' ' + spiceNode(component.nodes[1])
+        if assignValues:
+            line += ' ' + getattr(config, valueName)
+        lines.append(line)
 
-            if component.componentType == 'Cell' or component.componentType == 'Source':
-                netlist.write('\nV' + str(cells) + ' ' + str(component.nodes[0]) + ' ' + str(component.nodes[1]))
-                cells += 1
-            elif component.componentType == 'Resistor (US)' or component.componentType == 'Resistor (EU)':
-                netlist.write('\nR' + str(resistors) + ' ' + str(component.nodes[0]) + ' ' + str(component.nodes[1]))
-                resistors += 1
-            elif component.componentType == 'Capacitor':
-                netlist.write('\nC' + str(capacitors) + ' ' + str(component.nodes[0]) + ' ' + str(component.nodes[1]))
-                capacitors += 1
-            elif component.componentType == 'Inductor':
-                netlist.write('\nL' + str(inductors) + ' ' + str(component.nodes[0]) + ' ' + str(component.nodes[1]))
-                inductors += 1
+    lines.append('.tran 0.1s 1s 0s')
+    lines.append('.end')
 
-        else:
+    with open(outputPath, 'w') as netlist:
+        netlist.write('\n'.join(lines))
 
-            if component.componentType == 'Cell' or component.componentType == 'Source':
-                netlist.write('\nV' + str(cells) + ' ' + str(component.nodes[0]) + ' ' + str(
-                    component.nodes[1]) + ' ' + config.Cell)
-                cells += 1
-            elif component.componentType == 'Resistor (US)' or component.componentType == 'Resistor (EU)':
-                netlist.write('\nR' + str(resistors) + ' ' + str(component.nodes[0]) + ' ' + str(
-                    component.nodes[1]) + ' ' + config.Resistor)
-                resistors += 1
-            elif component.componentType == 'Capacitor':
-                netlist.write('\nC' + str(capacitors) + ' ' + str(component.nodes[0]) + ' ' + str(
-                    component.nodes[1]) + ' ' + config.Capacitor)
-                capacitors += 1
-            elif component.componentType == 'Inductor':
-                netlist.write('\nL' + str(inductors) + ' ' + str(component.nodes[0]) + ' ' + str(
-                    component.nodes[1]) + ' ' + config.Inductor)
-                inductors += 1
-
-    netlist.write('\n.tran 0.1s 1s 0s')
-    netlist.write('\n.end')
-    netlist.close()
+    return outputPath
